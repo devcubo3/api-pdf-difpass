@@ -27,7 +27,10 @@ def token_cost_microusd(model,usage):
     values=[usage.get('input_tokens'),usage.get('output_tokens')]
     details=usage.get('input_tokens_details') or {}
     if not isinstance(details,dict):return None
-    if any(value for name,value in details.items() if 'write' in name or 'creation' in name):return None
+    def nonzero(value):
+        if isinstance(value,dict):return any(nonzero(item) for item in value.values())
+        return value not in (None,0)
+    if any(nonzero(value) for name,value in details.items() if 'write' in name or 'creation' in name):return None
     values.append(details.get('cached_tokens',0))
     if any(not isinstance(v,int) or isinstance(v,bool) or v<0 for v in values):return None
     input_tokens,output_tokens,cached=values

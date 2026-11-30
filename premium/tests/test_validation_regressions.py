@@ -175,3 +175,18 @@ def test_displacement_from_a_previous_overflow_does_not_split_an_atomic_code_pag
     assert all(item['passed'] for item in layout)
     assert len(result.pages)==3
     assert result.pages[-1].code_id=='atomic' and result.pages[-1].sections==[]
+
+
+def test_long_cards_fill_available_space_without_changing_text_or_font():
+    from app.pagination import compact_measured
+    pages=[Page(title='Condições',eyebrow='Sua viagem',introduction='',code_id=None,
+        source_block_ids=[f'p1-b{i}'],critical_values=[f'REF-{i}{j}' for j in range(3)],
+        sections=[Section(title='Regras',tone='attention',bullets=[f'REF-{i}{j} condição integral' for j in range(3)])])
+        for i in range(3)]
+    original=[b for p in pages for s in p.sections for b in s.bullets]
+    def measure(plan):
+        return [{'passed':sum(len(s.bullets) for s in p.sections)<=5} for p in plan.pages],'markup'
+    result,layout,_=compact_measured(Plan(title='Sua viagem',pages=pages,omitted_blocks=[]),measure)
+    assert len(result.pages)==2 and all(p['passed'] for p in layout)
+    assert [b for p in result.pages for s in p.sections for b in s.bullets]==original
+    assert set(v for p in result.pages for v in p.critical_values)=={f'REF-{i}{j}' for i in range(3) for j in range(3)}

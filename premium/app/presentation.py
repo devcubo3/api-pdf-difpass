@@ -22,6 +22,27 @@ FACT_LABELS={'holder_name':'Titular','booking_reference':'Localizador','rental_r
     'email':'E-mail','amount':'Valor','pickup':'Retirada','dropoff':'Devolução','vehicle':'Veículo',
     'checkin':'Check-in','checkout':'Check-out','policy_number':'Apólice','cabin':'Cabine','duration':'Duração',
     'class':'Classe','fare_class':'Classe tarifária','issue_date':'Data de emissão','age_group':'Faixa etária'}
+FACT_LABELS.update({'voucher_number':'Número do voucher','pickup_date':'Data e hora da retirada',
+    'pickup_time':'Horário de retirada','dropoff_date':'Data e hora da devolução',
+    'return_date':'Data e hora da devolução','dropoff_time':'Horário de devolução',
+    'car_group':'Grupo do veículo','vehicle_group':'Grupo do veículo',
+    'pickup_code':'Código do local de retirada','pickup_location_code':'Código do local de retirada',
+    'dropoff_code':'Código do local de devolução','dropoff_location_code':'Código do local de devolução',
+    'rate_code':'Código tarifário','prepaid_days':'Dias pré-pagos',
+    'inclusion':'Item incluído','included_item':'Item incluído'})
+
+
+def rental_sections(facts,identity):
+    groups={'Dados da reserva':list(identity),'Veículo':[],'Retirada':[],
+            'Devolução':[],'Endereços e contatos':[],'Itens incluídos':[]}
+    for fact in facts:
+        key=('Retirada' if fact.kind in {'pickup','pickup_date','pickup_time','pickup_code','pickup_location_code'}
+             else 'Devolução' if fact.kind in {'dropoff','dropoff_date','return_date','dropoff_time','dropoff_code','dropoff_location_code'}
+             else 'Veículo' if fact.kind in {'vehicle','car_group','vehicle_group'}
+             else 'Endereços e contatos' if fact.kind in {'address','phone','email'}
+             else 'Itens incluídos' if fact.kind in {'inclusion','included_item'} else 'Dados da reserva')
+        groups[key].append(f'{fact.label}: {fact.raw_value}')
+    return [Section(title=title,tone='neutral',bullets=bullets) for title,bullets in groups.items() if bullets]
 
 
 def display_fact(fact,entities,invalid,service_kind=None,source=None):
@@ -86,7 +107,19 @@ def compile_presentation(document,extracted,issues):
                 kinds.add(condition.kind)
         else:
             condition_groups[key]=(condition,condition_section(condition),{condition.kind})
-    condition_cards=[(condition,section) for condition,section,_ in condition_groups.values()]
+    # Clauses of the same scope/title/tone share a card without losing a quote.
+    packed_conditions={}
+    for condition,section,_ in condition_groups.values():
+        key=(condition.service_id,section.title,section.tone)
+        if key not in packed_conditions:
+            packed_conditions[key]=(condition.model_copy(deep=True),section)
+        else:
+            previous,card=packed_conditions[key]
+            card.bullets=list(dict.fromkeys(card.bullets+section.bullets))
+            existing={(e.block_id,e.quote) for e in previous.evidence}
+            previous.evidence.extend(e.model_copy(deep=True) for e in condition.evidence
+                                     if (e.block_id,e.quote) not in existing)
+    condition_cards=list(packed_conditions.values())
     for service in document.services:
         if f'services.{service.id}' in invalid: continue
         bullets=[]; critical=[]; references=ids(service.evidence)
@@ -116,6 +149,10 @@ def compile_presentation(document,extracted,issues):
                         r'^\s*(?:sac\b|customer service\b|central de atendimento\b)',e.quote,re.I)
                         for e in entity.evidence):
                     continue
+                if (entity.role=='contact' and literal(entity.name).casefold() in
+                        {'phone','telefone','email','e-mail','address','endereço','fax'}
+                        and any(f.entity_id==entity.id and f.kind in {'address','phone','email'} for f,_ in source_facts)):
+                    continue
                 label=source.label if source else {
                     'person':'Nome','provider':'Fornecedor','contact':'Contato',
                 }.get(entity.role,'Identificação')
@@ -144,6 +181,8 @@ def compile_presentation(document,extracted,issues):
                 references.append(source.block_id)
         headings={'flight':'Dados do voo','hotel':'Reserva e hóspedes','car_rental':'Locadora e veículo','ticket':'Dados do ingresso'}
         sections=[Section(title=headings.get(service.kind,'Dados do serviço'),tone='neutral',bullets=bullets)] if bullets else []
+        if service.kind=='car_rental' and sections:
+            sections=rental_sections(service_facts,identity_bullets)
         if service.kind=='flight' and sections:
             structured=flight_card(service_facts,identity_bullets)
             if structured:

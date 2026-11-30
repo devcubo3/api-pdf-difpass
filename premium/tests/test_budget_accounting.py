@@ -31,6 +31,11 @@ def accounting(discovery_case):
 def test_known_usage_prices_cached_tokens_and_keeps_unknown_usage_conservative():
     assert token_cost_microusd('gpt-6-luna',{'input_tokens':10000,'output_tokens':1000})==1500
     assert token_cost_microusd('gpt-6-luna',{'input_tokens':10000,'output_tokens':1000,
+        'input_tokens_details':{'cache_write_tokens':0,'cache_write_tokens_details':{
+            'ttl_12h_tokens':0,'ttl_30m_tokens':0}}})==1500
+    assert token_cost_microusd('gpt-6-luna',{'input_tokens':10000,'output_tokens':1000,
+        'input_tokens_details':{'cache_write_tokens_details':{'ttl_30m_tokens':1000}}}) is None
+    assert token_cost_microusd('gpt-6-luna',{'input_tokens':10000,'output_tokens':1000,
         'input_tokens_details':{'cached_tokens':5000}})==1050
     assert token_cost_microusd('unknown-model',{'input_tokens':1,'output_tokens':1}) is None
     assert token_cost_microusd('gpt-6-luna',{'input_tokens':1}) is None

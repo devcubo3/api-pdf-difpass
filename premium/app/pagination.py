@@ -117,24 +117,50 @@ def compact_measured(plan,measure_plan):
     """
     result=plan
     index=0; attempts=0
-    while index<len(result.pages)-1 and attempts<64:
-        current,following=result.pages[index:index+2]
-        if current.code_id or following.code_id or not following.sections:
-            index+=1; continue
+    def moved(count=None):
         candidate=result.model_copy(deep=True)
         first,second=candidate.pages[index:index+2]
-        first.sections.append(second.sections.pop(0))
+        section=second.sections[0]
+        if count is None:
+            first.sections.append(second.sections.pop(0))
+        else:
+            first.sections.append(section.model_copy(deep=True,update={'bullets':section.bullets[:count]}))
+            second.sections[0].bullets=section.bullets[count:]
         pool=list(dict.fromkeys(first.critical_values+second.critical_values))
         first.source_block_ids=list(dict.fromkeys(first.source_block_ids+second.source_block_ids))
         for part in (first,second):
             part.critical_values=[v for v in pool if critical_value_present(v,page_text(part))]
         if any(not any(critical_value_present(v,page_text(p)) for p in (first,second)) for v in pool):
+            return None
+        if not second.sections:candidate.pages.pop(index+1)
+        return candidate
+    while index<len(result.pages)-1 and attempts<64:
+        current,following=result.pages[index:index+2]
+        if current.code_id or following.code_id or not following.sections or following.introduction:
             index+=1; continue
-        if not second.sections: candidate.pages.pop(index+1)
+        candidate=moved()
+        if candidate is None:
+            index+=1; continue
         attempts+=1
         layout,_=measure_plan(candidate)
-        if all(item['passed'] for item in layout): result=candidate
-        else: index+=1
+        if all(item['passed'] for item in layout):
+            result=candidate;continue
+        # A long card must not leave half a page empty merely because the whole
+        # next card does not fit. Move complete bullets only, remeasuring every
+        # accepted prefix. Codes, text, order and critical values remain intact.
+        low,high=1,len(following.sections[0].bullets)-1
+        best=None
+        while low<=high and attempts<64:
+            middle=(low+high)//2;candidate=moved(middle)
+            if candidate is None:
+                high=middle-1;continue
+            attempts+=1
+            layout,_=measure_plan(candidate)
+            if all(item['passed'] for item in layout):
+                best=candidate;low=middle+1
+            else:high=middle-1
+        if best is not None:result=best
+        else:index+=1
     layout,markup=measure_plan(result)
     if not all(item['passed'] for item in layout):
         raise AIError('HTML_LAYOUT_OVERFLOW','A conferência final da distribuição dos cards falhou.')

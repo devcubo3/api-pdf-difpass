@@ -4,6 +4,17 @@ import unicodedata
 
 from .ai_images import AIError
 
+BOOKING_REFERENCE_KINDS={'booking_reference','rental_reference','reservation_number',
+    'reservation_reference','confirmation_number','confirmation_reference','voucher_number'}
+
+
+def reference_is_labelled(fact,blocks):
+    labels=r'(?:booking|reservation|confirmation|voucher|reserva|localizador(?: da reserva)?|confirma[çc][aã]o)'
+    suffix=r'(?:[ \t]+(?:number|reference|n[uú]mero|no\.?|n[ºo]))?'
+    pattern=r'(?:^|\n)[ \t]*'+labels+suffix+r'[ \t]*(?:[:#][ \t]*)?\s*'+re.escape(fact.raw_value)+r'(?![\w])'
+    return any(e.block_id in blocks and re.search(pattern,blocks[e.block_id]['text'],re.I)
+               for e in fact.evidence)
+
 
 def literal(value):
     return re.sub(r'\s+',' ',unicodedata.normalize('NFKC',value)).strip()
@@ -124,10 +135,15 @@ def validate_understanding(document,extracted):
             issues.append(issue('FACT_RELATION_REVIEW','Campo aponta para entidade/serviço inexistente.',path=path))
         if fact.status=='supported':
             numeric_value=bool(re.fullmatch(r'(?:[A-Z]{3}\s*)?[-+−]?\s*(?:R\$|US\$|[$€£])?\s*\d[\d.,\s]*',fact.raw_value))
-            if not grounded(fact.raw_value,fact.evidence,
+            supported=grounded(fact.raw_value,fact.evidence,
                     financial=numeric_value or fact.kind in {'amount','price','fare','fee','tax','total','deposit'},
-                    spacing=traveler_spacing if fact.kind=='traveler_count' else literal):
-                issues.append(issue('FACT_EVIDENCE_REVIEW','Valor sem correspondência literal na evidência.',
+                    spacing=traveler_spacing if fact.kind=='traveler_count' else literal)
+            if not supported and fact.kind=='address' and evidence_ok(fact.evidence):
+                from .compound_evidence import address_grounded
+                supported=address_grounded(fact.raw_value,fact.evidence,blocks,contains)
+            if not supported:
+                label=fact.label.strip()[:80]
+                issues.append(issue('FACT_EVIDENCE_REVIEW',f'Conferir o campo “{label}”: o valor não corresponde integralmente aos trechos da fonte.',
                     path=path,evidence=fact.evidence))
         elif fact.status in {'ambiguous','unreadable'} or fact.raw_value.strip():
             issues.append(issue('FACT_UNCERTAIN','Campo ausente, ilegível ou ambíguo requer revisão.',
@@ -155,6 +171,14 @@ def validate_understanding(document,extracted):
             and all(x in services for x in association.service_ids)
             and all(x is not None and x.role=='person' and grounded(x.name,x.evidence) for x in holders)
             and all(x is not None and x.status=='supported' and grounded(x.raw_value,x.evidence) for x in numbers))
+        if association.purpose=='booking' and numbers:
+            valid=valid and all(n is not None and n.kind in BOOKING_REFERENCE_KINDS
+                and reference_is_labelled(n,blocks)
+                and n.service_id in association.service_ids
+                and any(blocks[e.block_id]['page']==codes[key]['source_page'] for e in n.evidence)
+                and codes[key].get('payloads') and all(contains(n.raw_value,p) for p in codes[key]['payloads'])
+                for n in numbers)
+            valid=valid and set(association.service_ids)=={n.service_id for n in numbers if n is not None}
         if association.purpose=='ticket':
             # Titles have no role in this check. Bind holder and printed number
             # to the source page and the actual decoded code, not just the PDF.
