@@ -62,7 +62,12 @@ def data_uri(path: Path, mime: str) -> str:
     return f'data:{mime};base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
 
 
-def build_html(plan, codes, data, brand_dir: Path, scope='full',media_asset=None,flight_fields=None,original_download=None, *, measurement=False) -> str:
+# 1x1 transparent PNG. Trial layouts swap the hero photo, wordmark and mascot for it: those
+# frames are sized by CSS (fixed width/height, object-fit), so their pixels cannot move any box.
+LITE_HERO='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+
+def build_html(plan, codes, data, brand_dir: Path, scope='full',media_asset=None,flight_fields=None,original_download=None, *, measurement=False, lite=False) -> str:
     code_map = {c['id']: c for c in codes}
     selected = plan.pages[:1] if scope == 'preview' else plan.pages
     pages = []
@@ -95,7 +100,9 @@ def build_html(plan, codes, data, brand_dir: Path, scope='full',media_asset=None
     hero_name = data.get('hero_asset')
     allowed = {'premium-orlando.png', 'premium-campos.png', 'premium-comandatuba.png', 'premium-dif-pass.png','premium-institutional.svg'}
     hero = data_uri(brand_dir/hero_name, 'image/svg+xml' if hero_name.endswith('.svg') else 'image/png') if hero_name in allowed else None
-    if media_asset:
+    if media_asset and lite:
+        hero=LITE_HERO
+    elif media_asset:
         path=Path(media_asset['path'])
         if hashlib.sha256(path.read_bytes()).hexdigest()!=media_asset['sha256']:
             raise AIError('MEDIA_INTEGRITY','A fotografia selecionada mudou desde a conferência.')
@@ -114,8 +121,8 @@ def build_html(plan, codes, data, brand_dir: Path, scope='full',media_asset=None
                         or (primary_place(data) or {}).get('kind')=='destination') else 'Foto: ')
                         +media_asset['credit']) if media_asset else None),
         photo_source=media_asset['source_page_url'] if media_asset else None,
-        wordmark=data_uri(brand_dir/'wordmark-premium.png','image/png'),
-        mascot=data_uri(brand_dir/'mascot-premium.png','image/png'),
+        wordmark=LITE_HERO if lite else data_uri(brand_dir/'wordmark-premium.png','image/png'),
+        mascot=LITE_HERO if lite else data_uri(brand_dir/'mascot-premium.png','image/png'),
         font_regular=data_uri(brand_dir/'fonts/Vera.ttf','font/ttf'),
         font_bold=data_uri(brand_dir/'fonts/VeraBd.ttf','font/ttf'))
 
@@ -243,9 +250,9 @@ def render_html_document(settings, plan, coverage, extracted, output_dir, planne
     if settings.html_engine=='weasyprint':
         from .weasy_rendering import render_document
         plan,layout,markup,raw=render_document(settings,plan,
-            lambda candidate,selected_scope:build_html(candidate,extracted['codes'],extracted['data'],
+            lambda candidate,selected_scope,lite=False:build_html(candidate,extracted['codes'],extracted['data'],
                 settings.brand_dir,selected_scope,media_asset,flight_fields,
-                original_download if selected_scope=='full' else None,measurement=True),
+                original_download if selected_scope=='full' else None,measurement=True,lite=lite),
             canonical=canonical,scope=scope,photographic=bool(media_asset),
             photo_visible=bool(media_asset or extracted['data'].get('hero_asset')))
         (output_dir/'document.html').write_text(markup,encoding='utf-8')

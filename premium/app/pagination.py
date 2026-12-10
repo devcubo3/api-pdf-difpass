@@ -1,8 +1,19 @@
 """Split measured overflow into continuation pages without reducing the font."""
 import re
+import time
 
 from .ai_images import AIError,Section,page_text
 from .html_rendering import critical_value_present
+
+
+COMPACT_BUDGET_SECONDS=45
+
+
+def _explore(measure_plan,plan):
+    """Measure a trial layout; engines that support it may skip heavy, size-neutral assets."""
+    if getattr(measure_plan,'supports_lite',False):
+        return measure_plan(plan,lite=True)
+    return measure_plan(plan)
 
 
 def coalesce_cards(plan):
@@ -90,7 +101,7 @@ def paginate_measured(plan,measure_plan,max_pages):
     for _ in range(max_pages*10):
         if len(result.pages)>max_pages:
             raise AIError('HTML_OUTPUT_PAGE_LIMIT','O documento requer mais páginas do que o limite configurado.')
-        layout,markup=measure_plan(result)
+        layout,markup=_explore(measure_plan,result)
         failures=[i for i,x in enumerate(layout) if not x['passed'] and x.get('split_needed',True)]
         if not failures:
             if not all(item['passed'] for item in layout):
@@ -117,6 +128,7 @@ def compact_measured(plan,measure_plan):
     """
     result=plan
     index=0; attempts=0
+    deadline=time.monotonic()+COMPACT_BUDGET_SECONDS
     def moved(count=None):
         candidate=result.model_copy(deep=True)
         first,second=candidate.pages[index:index+2]
@@ -134,7 +146,7 @@ def compact_measured(plan,measure_plan):
             return None
         if not second.sections:candidate.pages.pop(index+1)
         return candidate
-    while index<len(result.pages)-1 and attempts<64:
+    while index<len(result.pages)-1 and attempts<64 and time.monotonic()<deadline:
         current,following=result.pages[index:index+2]
         if current.code_id or following.code_id or not following.sections or following.introduction:
             index+=1; continue
@@ -142,7 +154,7 @@ def compact_measured(plan,measure_plan):
         if candidate is None:
             index+=1; continue
         attempts+=1
-        layout,_=measure_plan(candidate)
+        layout,_=_explore(measure_plan,candidate)
         if all(item['passed'] for item in layout):
             result=candidate;continue
         # A long card must not leave half a page empty merely because the whole
@@ -150,12 +162,12 @@ def compact_measured(plan,measure_plan):
         # accepted prefix. Codes, text, order and critical values remain intact.
         low,high=1,len(following.sections[0].bullets)-1
         best=None
-        while low<=high and attempts<64:
+        while low<=high and attempts<64 and time.monotonic()<deadline:
             middle=(low+high)//2;candidate=moved(middle)
             if candidate is None:
                 high=middle-1;continue
             attempts+=1
-            layout,_=measure_plan(candidate)
+            layout,_=_explore(measure_plan,candidate)
             if all(item['passed'] for item in layout):
                 best=candidate;low=middle+1
             else:high=middle-1

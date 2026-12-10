@@ -136,8 +136,10 @@ def render_document(settings,plan,render_markup,*,canonical,scope,photographic,p
     measured=MeasuredDocument(photographic=photographic,photo_visible=photo_visible)
     if canonical:
         from .pagination import paginate_measured
-        plan,layout,markup=paginate_measured(plan,
-            lambda candidate:measured.render(render_markup(candidate,'full'),candidate),settings.max_output_pages)
+        def measure(candidate,lite=False):
+            return measured.render(render_markup(candidate,'full',lite) if lite else render_markup(candidate,'full'),candidate)
+        measure.supports_lite=True
+        plan,layout,markup=paginate_measured(plan,measure,settings.max_output_pages)
         if scope=='preview':
             preview=plan.model_copy(deep=True); preview.pages=plan.pages[:1]
             layout,_=measured.render(render_markup(plan,'preview'),preview)
