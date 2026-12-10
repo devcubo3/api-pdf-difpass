@@ -37,6 +37,9 @@ h1 {margin:0;color:var(--navy);font-size:26pt;line-height:1.12;letter-spacing:-.
 .top-grid.no-code {grid-template-columns:1fr}
 .summary {display:grid;gap:3mm}
 .summary.paired {grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);align-items:stretch}
+.summary.equal {align-items:stretch}
+.summary.equal-2 {grid-template-columns:repeat(2,minmax(0,1fr))}
+.summary.equal-3 {grid-template-columns:repeat(3,minmax(0,1fr))}
 /* Use opaque borders, without blurred shadows around PDF cards. */
 .card {background:#fff;border:1px solid #dce5e7;border-radius:3.5mm;padding:0 4mm 3.4mm;break-inside:avoid;position:relative}
 .card h2 {margin:0 -4mm 2.5mm;padding:2.6mm 4mm;font-size:11pt;line-height:1.25;color:var(--navy);display:flex;align-items:center;gap:2.3mm;overflow-wrap:anywhere;background:linear-gradient(100deg,#edf3f5,#f8faf9);border-bottom:1px solid #e3eaeb;border-radius:3.5mm 3.5mm 0 0}
@@ -157,10 +160,10 @@ strong.emphasis-restriction {color:#a52f32}
 <main class="content">
 {{ measure_box(prefix ~ '-content') }}
 <div class="top-grid{% if not item.page.code_id %} no-code{% elif item.wide_code %} wide-code{% endif %}">
-<div class="summary-column"><div class="summary{% if item.paired %} paired{% endif %}">{% for entry in item.cards[:2] %}{{ card(entry,prefix ~ '-card-' ~ loop.index) }}{% endfor %}</div></div>
+<div class="summary-column"><div class="summary{% if item.paired %} paired{% endif %}{% if item.equal %} equal equal-{{ [item.equal,3]|min }}{% endif %}">{% for entry in item.cards[:(item.equal or 2)] %}{{ card(entry,prefix ~ '-card-' ~ loop.index) }}{% endfor %}</div></div>
 {% if item.page.code_id %}<div class="qr-column"><aside class="qr-card">{{ measure_box(prefix ~ '-qr') }}<div class="qr-kicker">Código original</div><div class="code-box" data-code-id="{{ item.page.code_id }}">{{ measure_box(prefix ~ '-code') }}</div><p class="code-label">{{ item.code_label }}</p></aside></div>{% endif %}
 </div>
-{% for entry in item.cards[2:] %}<div class="wide">{{ card(entry,prefix ~ '-card-' ~ (loop.index+2)) }}</div>{% endfor %}
+{% set shown = item.equal or 2 %}{% for entry in item.cards[shown:] %}<div class="wide">{{ card(entry,prefix ~ '-card-' ~ (loop.index+shown)) }}</div>{% endfor %}
 </main>
 <footer class="footer{% if complete and loop.last %} final{% endif %}">
 {{ measure_box(prefix ~ '-footer') }}

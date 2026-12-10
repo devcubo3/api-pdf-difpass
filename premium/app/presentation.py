@@ -47,7 +47,7 @@ def rental_sections(facts,identity):
 
 def display_fact(fact,entities,invalid,service_kind=None,source=None):
     label='Nome' if fact.kind in PERSON_KINDS else FACT_LABELS.get(fact.kind)
-    if fact.kind=='ticket_number' and service_kind=='flight':
+    if fact.kind=='ticket_number' and service_kind in {'flight','flight_ticket'}:
         label='Número do bilhete'
     if fact.kind=='traveler_count':
         label='Passageiros'
@@ -159,6 +159,9 @@ def compile_presentation(document,extracted,issues):
                 bullets.append(f'{label}: {entity.name}')
                 record_source(source,key,service.id)
                 critical.append(entity.name); references+=ids(entity.evidence)
+        # A ticket whose number sits beside flights is an airline e-ticket, not an admission ticket.
+        eticket=(service.kind=='ticket' and any(raw.kind=='ticket_number' for raw,_ in source_facts)
+                 and any(item.kind=='flight' for item in document.services))
         service_facts=[]
         identity_bullets=list(bullets)
         rendered_people=set()
@@ -171,7 +174,7 @@ def compile_presentation(document,extracted,issues):
                 if identity in rendered_people:
                     continue
                 rendered_people.add(identity)
-            fact=display_fact(raw,entities,invalid,service.kind,source)
+            fact=display_fact(raw,entities,invalid,'flight_ticket' if eticket else service.kind,source)
             service_facts.append(fact)
             record_source(source,fact.id,service.id)
             bullets.append(f'{fact.label}: {fact.raw_value}')
@@ -180,7 +183,8 @@ def compile_presentation(document,extracted,issues):
             if source:
                 references.append(source.block_id)
         headings={'flight':'Dados do voo','hotel':'Reserva e hóspedes','car_rental':'Locadora e veículo','ticket':'Dados do ingresso'}
-        sections=[Section(title=headings.get(service.kind,'Dados do serviço'),tone='neutral',bullets=bullets)] if bullets else []
+        heading='Bilhete eletrônico' if eticket else headings.get(service.kind,'Dados do serviço')
+        sections=[Section(title=heading,tone='neutral',bullets=bullets)] if bullets else []
         if service.kind=='car_rental' and sections:
             sections=rental_sections(service_facts,identity_bullets)
         if service.kind=='flight' and sections:
@@ -192,7 +196,7 @@ def compile_presentation(document,extracted,issues):
             if condition.service_id==service.id:
                 sections.append(section); references+=ids(condition.evidence)
         if sections:
-            pages.append(Page(title=SERVICE_TITLES[service.kind],eyebrow='Sua viagem',introduction='',
+            pages.append(Page(title='Seus bilhetes' if eticket else SERVICE_TITLES[service.kind],eyebrow='Sua viagem',introduction='',
                 sections=sections,code_id=None,critical_values=list(dict.fromkeys(critical)),
                 source_block_ids=list(dict.fromkeys(references))))
             all_critical+=critical

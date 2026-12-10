@@ -24,6 +24,8 @@ PAGED_CSS = '''<style>
 .summary.paired {display:flex;gap:3mm}
 .summary.paired>.card {flex:1.65;min-width:0;margin-top:0}
 .summary.paired>.card:last-child {flex:1}
+.summary.equal {display:flex;gap:3mm}
+.summary.equal>.card {flex:1;min-width:0;margin-top:0}
 .wide-code {display:block}
 .wide-code>.summary-column,.wide-code>.qr-column {display:block;width:100%;padding:0}
 .wide-code>.qr-column {margin-top:3mm}

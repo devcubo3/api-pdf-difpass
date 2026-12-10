@@ -91,7 +91,14 @@ def build_html(plan, codes, data, brand_dir: Path, scope='full',media_asset=None
         paired=(not page.code_id and len(cards)>=2 and all(not item['flight'] and
                 item['section'].tone=='neutral' for item in cards[:2]) and
                 sum(len(' '.join(item['section'].bullets)) for item in cards[:2])<440)
-        pages.append({'page':page, 'code_label':('Ingresso individual' if code.get('purpose') == 'ticket'
+        # Cards of the same kind (one e-ticket per passenger) share one row of equal columns.
+        lead=0
+        for item in cards:
+            if item['section'].title=='Bilhete eletrônico' and not item['flight']: lead+=1
+            else: break
+        equal=lead if lead>=2 and not page.code_id else 0
+        if equal: paired=False
+        pages.append({'page':page,'equal':equal,'code_label':('Ingresso individual' if code.get('purpose') == 'ticket'
                                                 else ('Código do documento' if data.get('pipeline_version')=='canonical_v1'
                                                       and code.get('purpose')!='booking' else 'Referência da reserva')),
                       'cards':cards,'paired':paired,'wide_code':wide_code,
