@@ -19,6 +19,10 @@ cabeçalho à identidade sem citar também o bloco desse cabeçalho.
 Use raw_value exatamente como consta na evidência, preservando zeros, datas, valores,
 moedas, unidades e nomes. Não complete ano, fuso, telefone ou aeroporto por suposição.
 Se uma informação estiver ambígua/ilegível, sinalize-a; ausente usa raw_value vazio.
+Quebra de linha do PDF no meio de um horário ("11:" seguido de "15") não é ambiguidade:
+se os blocos mostram um único horário legível, registre-o como supported, com raw_value
+copiado da fonte (incluindo a quebra) e citando o bloco inteiro. Sinalize ambiguidade
+somente quando houver dois valores possíveis ou o texto for realmente ilegível.
 Não crie fatos para todo campo possível: registre os que têm relevância no documento.
 kind descreve o campo (holder_name, booking_reference, flight_number, departure_date,
 arrival_date, departure_time, arrival_time, origin, destination, ticket_number,
