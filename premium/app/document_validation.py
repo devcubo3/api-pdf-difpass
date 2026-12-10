@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from .ai_images import AIError
+from .compound_evidence import WRAPPED_TEXT_KINDS,wrapped_text_grounded
 
 BOOKING_REFERENCE_KINDS={'booking_reference','rental_reference','reservation_number',
     'reservation_reference','confirmation_number','confirmation_reference','voucher_number'}
@@ -141,6 +142,9 @@ def validate_understanding(document,extracted):
             if not supported and fact.kind=='address' and evidence_ok(fact.evidence):
                 from .compound_evidence import address_grounded
                 supported=address_grounded(fact.raw_value,fact.evidence,blocks,contains)
+            if (not supported and fact.kind in WRAPPED_TEXT_KINDS and not numeric_value
+                    and evidence_ok(fact.evidence)):
+                supported=wrapped_text_grounded(fact.raw_value,fact.evidence,blocks,contains)
             if not supported:
                 label=fact.label.strip()[:80]
                 issues.append(issue('FACT_EVIDENCE_REVIEW',f'Conferir o campo “{label}”: o valor não corresponde integralmente aos trechos da fonte.',

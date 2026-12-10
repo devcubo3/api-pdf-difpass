@@ -70,3 +70,55 @@ def address_grounded(value, evidence, blocks, contains):
         if top < (box[1] + box[3]) / 2 < bottom and box[0] <= left + tolerance and box[2] >= left:
             return False
     return True
+
+
+WRAPPED_TEXT_KINDS = {'baggage', 'baggage_allowance'}
+
+
+def wrapped_text_grounded(value, evidence, blocks, contains):
+    """Accept a short phrase that the PDF wrapped across adjacent blocks of one cell.
+
+    Example: ``Com bagagem`` ends one block and ``despachada`` starts the next.
+    Only consecutive blocks of one page, touching each other on the page, are
+    joined; the first quote must close its block and the following quotes must
+    open theirs. The value must cross every boundary. Nothing is rewritten, and
+    the caller restricts this to kinds in WRAPPED_TEXT_KINDS.
+    """
+    if not 2 <= len(evidence) <= 3 or len({e.block_id for e in evidence}) != len(evidence):
+        return False
+    rows = []
+    for entry in evidence:
+        match = re.fullmatch(r'p(\d+)-b(\d+)', entry.block_id)
+        block = blocks.get(entry.block_id)
+        if not match or not block or not _box(block) or not contains(entry.quote, block['text']):
+            return False
+        rows.append((int(match[1]), int(match[2]), _literal(entry.quote), _literal(block['text']), block))
+    rows.sort(key=lambda row: (row[0], row[1]))
+    if len({row[0] for row in rows}) != 1 or any(b[1] - a[1] != 1 for a, b in zip(rows, rows[1:])):
+        return False
+    if not rows[0][3].casefold().endswith(rows[0][2].casefold()):
+        return False
+    for row in rows[1:]:
+        if not row[3].casefold().startswith(row[2].casefold()):
+            return False
+    if any(row[2].casefold() != row[3].casefold() for row in rows[1:-1]):
+        return False
+    for (_, _, _, _, a), (_, _, _, _, b) in zip(rows, rows[1:]):
+        ab, bb = _box(a), _box(b)
+        height = max(ab[3] - ab[1], bb[3] - bb[1])
+        x_overlap = min(ab[2], bb[2]) - max(ab[0], bb[0])
+        y_gap = max(0, bb[1] - ab[3], ab[1] - bb[3])
+        if x_overlap <= 0 or y_gap > max(6, height * .75):
+            return False
+    joined = ' '.join(row[2] for row in rows)
+    target = _literal(value)
+    if not target:
+        return False
+    first_end = len(rows[0][2])
+    last_start = len(joined) - len(rows[-1][2])
+    left = r'(?<![\w])' if target[0].isalnum() else ''
+    right = r'(?![\w])' if target[-1].isalnum() else ''
+    for found in re.finditer(left + re.escape(target) + right, joined, re.I):
+        if found.start() < first_end and found.end() > last_start:
+            return True
+    return False
