@@ -3,7 +3,7 @@ import re
 import unicodedata
 
 from .ai_images import AIError
-from .compound_evidence import WRAPPED_TEXT_KINDS,wrapped_text_grounded
+from .compound_evidence import WRAPPED_TEXT_KINDS,wrapped_text_grounded,cover_booking_code_ok
 
 BOOKING_REFERENCE_KINDS={'booking_reference','rental_reference','reservation_number',
     'reservation_reference','confirmation_number','confirmation_reference','voucher_number'}
@@ -175,6 +175,7 @@ def validate_understanding(document,extracted):
             and all(x in services for x in association.service_ids)
             and all(x is not None and x.role=='person' and grounded(x.name,x.evidence) for x in holders)
             and all(x is not None and x.status=='supported' and grounded(x.raw_value,x.evidence) for x in numbers))
+        base_valid=bool(valid)
         if association.purpose=='booking' and numbers:
             valid=valid and all(n is not None and n.kind in BOOKING_REFERENCE_KINDS
                 and reference_is_labelled(n,blocks)
@@ -183,6 +184,11 @@ def validate_understanding(document,extracted):
                 and codes[key].get('payloads') and all(contains(n.raw_value,p) for p in codes[key]['payloads'])
                 for n in numbers)
             valid=valid and set(association.service_ids)=={n.service_id for n in numbers if n is not None}
+            if (not valid and base_valid and len(numbers)==1 and numbers[0] is not None
+                    and (numbers[0].service_id is None or numbers[0].service_id in association.service_ids)
+                    and cover_booking_code_ok(numbers[0],codes[key],blocks,facts,BOOKING_REFERENCE_KINDS,
+                                              reference_is_labelled,contains)):
+                valid=True
         if association.purpose=='ticket':
             # Titles have no role in this check. Bind holder and printed number
             # to the source page and the actual decoded code, not just the PDF.

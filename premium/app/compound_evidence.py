@@ -122,3 +122,33 @@ def wrapped_text_grounded(value, evidence, blocks, contains):
         if found.start() < first_end and found.end() > last_start:
             return True
     return False
+
+
+def cover_booking_code_ok(number, code, blocks, facts, kinds, labelled, contains):
+    """A cover-page QR may stand for the one labelled booking reference printed beside it.
+
+    Agency vouchers often encode their own URL, never the printed reference, so
+    the strict payload check cannot succeed. This accepts such a code only when
+    all of these hold: one https payload that is never rewritten; exactly one
+    labelled, literal booking reference on the same page and no other distinct
+    reference there. It only ever proves a booking-level code (never a ticket
+    holder or number); the caller restricts it to purpose ``booking``.
+    """
+    payloads = code.get('payloads') or []
+    if (len(payloads) != 1 or not isinstance(payloads[0], str) or len(payloads[0]) > 2048
+            or not payloads[0].lower().startswith('https://') or any(c.isspace() for c in payloads[0])):
+        return False
+    page = code['source_page']
+    value = _literal(number.raw_value)
+    if (number.kind not in kinds or number.status != 'supported' or len(value) < 6
+            or not number.evidence or not labelled(number, blocks)):
+        return False
+    if any(e.block_id not in blocks or blocks[e.block_id]['page'] != page for e in number.evidence):
+        return False
+    for other in facts.values():
+        if other is number or other.kind not in kinds or other.status == 'absent' or not other.raw_value.strip():
+            continue
+        on_page = any(e.block_id in blocks and blocks[e.block_id]['page'] == page for e in other.evidence)
+        if on_page and _literal(other.raw_value).casefold() != value.casefold():
+            return False
+    return True
